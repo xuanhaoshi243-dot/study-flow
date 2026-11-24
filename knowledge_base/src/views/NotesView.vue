@@ -19,12 +19,8 @@
       </div>
     </header>
 
-    <!-- 快速记录仅为静态样式，输入绑定、图片/文件插入、清空及保存由后续练习实现。 -->
     <section class="quick-note" aria-labelledby="quick-note-label">
-      <div class="quick-note-heading">
-        <label id="quick-note-label" for="quick-note-content">快速记录</label>
-        <span class="sample-label">静态预览</span>
-      </div>
+      <label id="quick-note-label" class="quick-note-heading" for="quick-note-content">快速记录</label>
       <textarea
         id="quick-note-content"
         class="quick-note-input"
@@ -42,7 +38,14 @@
         <div class="quick-note-utilities">
           <button class="notes-button" type="button" disabled>插入图片</button>
           <button class="notes-button" type="button" disabled>插入文件</button>
-          <button class="notes-button" type="button" @click="quickNoteContent = ''" :disabled="quickNoteContent.length === 0">清空</button>
+          <button
+            class="notes-button"
+            type="button"
+            @click="quickNoteContent = ''"
+            :disabled="quickNoteContent.length === 0"
+          >
+            清空
+          </button>
         </div>
       </div>
       <div class="quick-note-actions">
@@ -50,10 +53,11 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
           打开笔记编辑器
         </button>
-        <button class="notes-button notes-button-primary quick-note-submit" type="button" disabled>
+        <button class="notes-button notes-button-primary quick-note-submit" type="button" :disabled="quickNoteContent.trim().length === 0 || quickNoteSaving" @click="submitQuickNotes">
           提交到笔记库
         </button>
       </div>
+      <p v-if="quickNoteError" role="alert">{{ quickNoteError }}</p>
     </section>
 
     <!-- 工具栏仅展示样式，后面再学习输入绑定和点击事件。 -->
@@ -75,108 +79,174 @@
       </label>
     </div>
 
-    <div class="notes-list-heading">
-      <div class="notes-list-summary">
-        <span>{{ notes.length }} 篇示例笔记</span><span class="sample-label">示例内容</span>
-      </div>
-      <span class="notes-sort">最近更新 <span aria-hidden="true">↓</span></span>
+    <p v-if="notesLoading" class="notes-description" role="status">正在加载笔记...</p>
+    <div v-else-if="notesError" class="notes-description" role="alert">
+      {{ notesError }}
+      <button @click="fetchNotes">重试</button>
     </div>
-
-    <!-- 以下都是写死的示例，不是数据库数据。后面由你用数组和 v-for 替换。 -->
-    <section class="notes-grid" aria-label="笔记列表示例" v-if="notes.length !== 0">
-      <article class="note-card" v-for="note in notes" :key="note.id">
-        <div class="note-card-top">
-          <span class="note-document" aria-hidden="true">
-            <svg viewBox="0 0 24 24"><path d="M14 3H5v18h14V8ZM14 3v5h5M8 12h8M8 16h5" /></svg>
-          </span>
-          <button
-            class="note-favorite"
-            :class="{'is-favorite': note.isFavorite}"
-            type="button"
-            disabled
-            :aria-label="note.isFavorite ? '已收藏（示例）' : '未收藏（示例）'"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9Z"
-              />
-            </svg>
-          </button>
+    <template v-else>
+      <div class="notes-list-heading">
+        <div class="notes-list-summary">
+          <span>{{ notes.length }} 篇笔记</span>
         </div>
-        <h2>{{ note.title }}</h2>
-        <p class="note-summary">
-          {{ note.summary }}
-        </p>
-        <footer class="note-card-footer">
-          <span class="note-folder-name">{{ note.folderName }}</span>
-          <time :datetime="note.updatedAt">{{ formatDate(note.updatedAt) }}</time>
-        </footer>
-      </article>
+        <span class="notes-sort">最近更新 <span aria-hidden="true">↓</span></span>
+      </div>
 
-      
-    </section>
+      <section class="notes-grid" aria-label="笔记列表" v-if="notes.length !== 0">
+        <article class="note-card" v-for="note in notes" :key="note.id">
+          <div class="note-card-top">
+            <span class="note-document" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M14 3H5v18h14V8ZM14 3v5h5M8 12h8M8 16h5" /></svg>
+            </span>
+            <button
+              class="note-favorite"
+              :class="{ 'is-favorite': note.isFavorite }"
+              type="button"
+              disabled
+              :aria-label="note.isFavorite ? '已收藏' : '未收藏'"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9Z"
+                />
+              </svg>
+            </button>
+          </div>
+          <h2>{{ note.title }}</h2>
+          <p class="note-excerpt">
+            {{ note.excerpt }}
+          </p>
+          <footer class="note-card-footer">
+            <span class="note-folder-name">{{ note.folderName }}</span>
+            <time :datetime="note.updatedAt">{{ formatDate(note.updatedAt) }}</time>
+          </footer>
+        </article>
+      </section>
 
-    <!-- 暂用原生 hidden 隐藏空状态；列表与空状态的条件渲染留给后续练习。 -->
-    <section class="notes-empty" aria-label="笔记空状态" v-else>
-      <span class="empty-illustration" aria-hidden="true">
-        <svg viewBox="0 0 24 24">
-          <path d="M6 3h14v18H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3ZM6 3v18M10 8h6M10 12h4" />
-        </svg>
-      </span>
-      <h2>还没有笔记</h2>
-      <p>创建第一篇笔记，开始记录你的学习。</p>
-      <button class="notes-button notes-button-primary" type="button" disabled>
-        新建第一篇笔记
-      </button>
-    </section>
+      <section class="notes-empty" aria-label="笔记空状态" v-else>
+        <span class="empty-illustration" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M6 3h14v18H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3ZM6 3v18M10 8h6M10 12h4" />
+          </svg>
+        </span>
+        <h2>还没有笔记</h2>
+        <p>创建第一篇笔记，开始记录你的学习。</p>
+        <button class="notes-button notes-button-primary" type="button" disabled>
+          新建第一篇笔记
+        </button>
+      </section>
+    </template>
   </main>
 </template>
 
 <script setup lang="ts">
-  import {ref} from 'vue'
+import { ref, onMounted } from 'vue'
+import axios from 'axios'
 
-  const quickNoteContent = ref('')
-  const notes = ref([{
-    id: 1, 
-    title: 'vue响应式',
-    summary: '记录 ref 的使用方法',
-    folderName: 'Vue',
-    isFavorite: true,
-    updatedAt: '2026-11-15T10:20:00+08:00',
-  }, {
-    id: 2, 
-    title: 'js八股',
-    summary: 'js基础知识梳理', 
-    folderName: 'JS',
-    isFavorite: true,
-    updatedAt: '2026-11-14T16:40:00+08:00',
-  },  {
-    id: 3, 
-    title: '异步请求的状态竞争',
-    summary: '前端竞态问题',
-    folderName: 'JS',
-    isFavorite: true,
-    updatedAt: '2026-11-13T20:15:00+08:00',
-  }, {
-    id: 4, 
-    title: 'vue2',
-    summary: 'vue2基础',
-    folderName: 'Vue',
-    isFavorite: false,
-    updatedAt: '2026-11-12T09:30:00+08:00',
-  }])
+// 一条笔记数据应该有哪些字段
+// 可以给请求结果用上这个类型
+interface ApiNote {
+  id: number
+  title: string
+  content: string
+  folder_id: number | null
+  is_favorite: number
+  updated_at: string
+}
 
-  // 示例数据保留带时区的完整时间，显示时按浏览器本地时区转换。
-  function formatDate(value: string) {
-    return new Date(value).toLocaleString('zh-CN', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    })
+interface NoteCard {
+  id: number,
+  isFavorite: boolean,
+  title: string,
+  excerpt: string,
+  folderName: string,
+  updatedAt: string,
+}
+
+const quickNoteContent = ref('')
+const quickNoteError = ref('')
+const quickNoteSaving = ref(false)
+const notesLoading = ref(true)
+const notesError = ref('')
+const notes = ref<NoteCard[]>([])
+
+// 显示时按浏览器本地时区格式化更新时间。
+function formatDate(value: string) {
+  return new Date(value).toLocaleString('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
+}
+
+async function fetchNotes() {
+  notesLoading.value = true
+  notesError.value = ''
+  try {
+    const res = await axios.get<{ notes: ApiNote[] }>('/api/notes')
+    console.log(res.data.notes)
+    const noteCards = res.data.notes.map((note) => ({
+      id: note.id,
+      title: note.title,
+      excerpt:
+        note.content.length > 100 ? `${note.content.slice(0, 100).trimEnd()}…` : note.content,
+      folderName: note.folder_id === null ? '根目录' : '文件夹',
+      isFavorite: note.is_favorite === 1,
+      updatedAt: note.updated_at,
+    }))
+    notes.value = noteCards
+    console.log(noteCards)
+  } catch (err) {
+    notesError.value = '获取笔记失败，请稍后重试'
+    console.error('获取笔记失败', err)
+  } finally {
+    notesLoading.value = false
   }
+}
+
+async function submitQuickNotes() {
+  if (quickNoteSaving.value === true) return
+  // 取第一行作为标题（200 上限）
+  const submittedContent = quickNoteContent.value
+  const text = submittedContent.trim()
+  if (text === '') return quickNoteContent.value = ''
+  // 用换行分隔，生成一个 lines 数组
+  const lines = text.split('\n')
+  // 全文第一行即第 0 个元素
+  const firstLine = lines[0] ?? ''
+  const title = firstLine.trim().slice(0, 200)
+  const content = lines.slice(1).join('\n')
+  
+  quickNoteError.value = ''
+  quickNoteSaving.value = true
+  try {
+      await axios.post('/api/notes',{
+      title,
+      content,
+    })
+    
+    if (quickNoteContent.value === submittedContent) 
+      quickNoteContent.value = ''
+
+    await fetchNotes()
+  } catch(err) {
+    if (axios.isAxiosError(err)) {
+      const message = err.response?.data?.message
+      if (typeof message === 'string' && message.trim() !== '') {
+        quickNoteError.value = message
+        return        
+      }
+    }
+    quickNoteError.value = '提交笔记失败，请稍后重试'
+  } finally {
+    quickNoteSaving.value = false
+  }
+}
+
+onMounted(fetchNotes)
 </script>
 
 <style scoped>
@@ -254,16 +324,10 @@ input:disabled {
   background: var(--sf-background);
 }
 .quick-note-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  display: block;
   margin-bottom: 14px;
-  color: var(--sf-text-secondary);
-  font-size: 14px;
-}
-.quick-note-heading label {
   color: var(--sf-text);
+  font-size: 14px;
   font-weight: 600;
 }
 .quick-note-input {
@@ -282,6 +346,23 @@ input:disabled {
   line-height: 1.8;
   opacity: 1;
   cursor: text;
+}
+.quick-note-input:focus {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--sf-text) 50%, transparent),
+    0 2px 4px rgb(0 0 0 / 3%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .quick-note-input {
+    transition: box-shadow 150ms ease;
+  }
+}
+@media (forced-colors: active) {
+  .quick-note-input:focus {
+    outline-color: Highlight;
+  }
 }
 .quick-note-input::placeholder {
   color: var(--sf-text-secondary);
@@ -385,27 +466,22 @@ input:disabled {
   align-items: center;
   gap: 10px;
 }
-.sample-label {
-  padding: 3px 7px;
-  border-radius: 6px;
-  background: var(--sf-soft);
-  font-size: 11px;
-}
 .notes-sort {
   display: flex;
   gap: 6px;
 }
 .notes-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 16px;
 }
 .note-card {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-rows: 32px 45px minmax(0, 1fr) auto;
+  gap: 10px;
   min-width: 0;
-  min-height: 238px;
-  padding: 20px;
+  height: 236px;
+  padding: 16px;
   border: 1px solid var(--sf-border);
   border-radius: 16px;
   background: var(--sf-surface);
@@ -414,15 +490,14 @@ input:disabled {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 18px;
 }
 .note-document {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
   background: var(--sf-selected);
   color: var(--sf-accent);
 }
@@ -445,40 +520,49 @@ input:disabled {
   fill: var(--sf-selected);
 }
 .note-card h2 {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   color: var(--sf-text);
-  font-size: 16px;
-  line-height: 1.6;
+  font-size: 15px;
+  line-height: 1.5;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-.note-summary {
+.note-excerpt {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
-  margin-top: 9px;
+  min-height: 0;
+  align-self: start;
   color: var(--sf-text-secondary);
   font-size: 13px;
-  line-height: 1.8;
+  line-height: 1.7;
   overflow-wrap: anywhere;
 }
 .note-card-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
   gap: 8px;
-  margin-top: auto;
-  padding-top: 24px;
   color: var(--sf-text-secondary);
   font-size: 11px;
 }
 .note-folder-name {
-  max-width: 100%;
+  min-width: 0;
+  max-width: 40%;
   padding: 3px 7px;
   border-radius: 6px;
   background: var(--sf-soft);
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.note-card-footer time {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .notes-empty {
   display: flex;
@@ -557,10 +641,6 @@ input:disabled {
   }
   .notes-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .note-card {
-    min-height: 220px;
-    padding: 18px;
   }
   .notes-empty {
     padding: 48px 8px;

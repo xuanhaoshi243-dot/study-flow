@@ -17,6 +17,13 @@ interface CurrentUserRow extends RowDataPacket {
   email: string
 }
 
+// MySQL 查询结果中，一条笔记记录在 TypeScript 里长什么样。
+interface NoteDetailRow extends RowDataPacket {
+  id: number
+  title: string
+  content: string
+}
+
 const sessionSecret = process.env.SESSION_SECRET
 
 if (!sessionSecret) {
@@ -231,6 +238,33 @@ app.get('/api/auth/me', async (req, res) => {
   }
 })
 
+app.get('/api/notes', async (req, res) => {
+  const userId = req.session.userId
+  if (!userId) {
+    res.status(401).json({
+      message: '尚未登录',
+    })
+    return
+  }
+
+  try {
+    const [notes] = await pool.execute(
+      `SELECT id, title, content, folder_id, is_favorite, updated_at
+      FROM notes
+      WHERE user_id = ?
+      ORDER BY updated_at DESC, id DESC`,
+      [userId]
+    )
+    res.status(200).json({
+      notes,
+    })
+  } catch (err) {
+    res.status(500).json({
+      message: '获取笔记失败，请稍后重试',
+    })
+  }
+})
+
 //新建笔记
 app.post('/api/notes', async (req, res) => {
   const userId = req.session.userId
@@ -266,6 +300,56 @@ app.post('/api/notes', async (req, res) => {
   } catch (err) {
     res.status(500).json({
       message: '笔记创建失败，请稍后重试',
+    })
+  }
+})
+
+// 通过 id 读取笔记
+app.get('/api/notes/:id', async (req, res) => {
+  const userId = req.session.userId
+  if (!userId) return res.status(401).json({
+    message: '尚未登录'
+  })
+  // 笔记 id 在前端通过param参数传递进来
+  const rawId = req.params.id
+
+  if (!/^[1-9][0-9]*$/.test(rawId)) {
+    res.status(400).json({ message: '笔记编号必须是正整数' })
+    return
+  }
+
+  const noteId = Number(rawId)
+
+  // 检查编号是否超过notes.id的上限2 的 31 次方-1 (上限来自MySQL)
+  if (noteId > 2147483647) {
+    res.status(400).json({
+      message: '笔记编号超过上限',
+    })
+    return
+  }
+
+  try {
+    // rows 是结果数组，[{}]，不管能查到几篇内容，都是用数组包起来的，因此要用下标取
+    const [rows] = await pool.execute<NoteDetailRow[]>(`SELECT id, title, content
+FROM notes
+WHERE id = ? AND user_id = ?`,
+      [noteId, userId]
+    )
+
+    // 空数组[]在 if 里也是真值，所以要用长度检查
+    if (rows.length > 0) {
+      res.status(200).json({
+        message: '笔记查询成功',
+        note: rows[0],
+      })
+    } else {
+      res.status(404).json({
+        message: '笔记不存在',
+      })
+    }
+  } catch (err) {
+    res.status(500).json({
+      message: '获取笔记详情失败，请稍后重试',
     })
   }
 })

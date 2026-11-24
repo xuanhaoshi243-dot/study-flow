@@ -263,8 +263,7 @@ async function handleSubmit() {
 
 .form-field input:focus-visible {
   border-color: #526f9f;
-  outline: 2px solid #e8eef7;
-  outline-offset: 2px;
+  outline: none;
 }
 
 .login-btn {

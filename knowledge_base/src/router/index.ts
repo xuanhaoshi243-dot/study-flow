@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import Login from '../views/login.vue'
 import NotesView from '@/views/NotesView.vue'
 import AppLayout from '@/layouts/AppLayout.vue'
+import NotesDetailView from '@/views/NotesDetailView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -30,6 +31,11 @@ const router = createRouter({
           path: 'notes',
           name: 'notes',
           component: NotesView,
+        },
+        {
+          path: 'notes/:id',
+          name: 'notes/:id',
+          component: NotesDetailView
         }
       ]
     },
