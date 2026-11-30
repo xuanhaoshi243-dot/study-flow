@@ -3,6 +3,8 @@ import Login from '../views/login.vue'
 import NotesView from '@/views/NotesView.vue'
 import AppLayout from '@/layouts/AppLayout.vue'
 import NotesDetailView from '@/views/NotesDetailView.vue'
+import { useAuthStore } from '@/stores/auth.ts'
+
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -26,6 +28,9 @@ const router = createRouter({
       path: '/app',
       component: AppLayout,
       redirect: '/app/notes',
+      meta: {
+        requiresAuth: true
+      },
       children: [
         {
           path: 'notes',
@@ -40,6 +45,25 @@ const router = createRouter({
       ]
     },
   ],
+})
+
+// 声明在守卫外面，每次导航都能读到同一个变量
+// 将恢复会话状态的 promise 存起来
+let initialSesssionCheck: Promise<void> | undefined
+
+// 注册路由守卫的地方，穿进去的回调就是守卫本身（执行判断）
+router.beforeEach(async (to) => {
+  const authStore = useAuthStore()
+
+  // 先恢复会话（如果会话还未过期），可以防止页面刷新之后，pinia 重新加载，没有用户信息跳回登录页的情况
+  if (initialSesssionCheck === undefined)
+    initialSesssionCheck = authStore.restoreSession()
+  await initialSesssionCheck
+  // 等待回调执行完后再访问 authStore.user
+
+  if (to.meta.requiresAuth && authStore.user === null) {
+    return {name: 'login', replace: true}
+  }
 })
 
 export default router

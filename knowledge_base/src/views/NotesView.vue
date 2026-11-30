@@ -112,7 +112,11 @@
               </svg>
             </button>
           </div>
-          <h2>{{ note.title }}</h2>
+          <h2>
+            <RouterLink :to="`/app/notes/${note.id}`">
+              {{ note.title }}
+            </RouterLink>
+          </h2>
           <p class="note-excerpt">
             {{ note.excerpt }}
           </p>
@@ -140,8 +144,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, computed } from 'vue'
 import axios from 'axios'
+import { RouterLink, useRouter } from 'vue-router'
+import { useAuthStore } from '../stores/auth'
+import { useQuickNoteDraftsStore } from '../stores/quickNoteDrafts'
+
 
 // 一条笔记数据应该有哪些字段
 // 可以给请求结果用上这个类型
@@ -163,12 +171,32 @@ interface NoteCard {
   updatedAt: string,
 }
 
-const quickNoteContent = ref('')
+const authStore = useAuthStore()
+const draftStore = useQuickNoteDraftsStore()
+
+const quickNoteContent = computed({
+  // v-model 读取该变量时走 get
+  get() {
+    const userId = authStore.user?.id
+    if (userId === undefined) return ''
+
+    return draftStore.drafts[userId] ?? ''
+  },
+
+  // 用户输入走 set
+  set(content: string) {
+    const userId = authStore.user?.id
+    if (userId === undefined) return 
+
+    draftStore.drafts[userId] = content
+  }
+})
 const quickNoteError = ref('')
 const quickNoteSaving = ref(false)
 const notesLoading = ref(true)
 const notesError = ref('')
 const notes = ref<NoteCard[]>([])
+const router = useRouter()
 
 // 显示时按浏览器本地时区格式化更新时间。
 function formatDate(value: string) {
@@ -234,6 +262,18 @@ async function submitQuickNotes() {
     await fetchNotes()
   } catch(err) {
     if (axios.isAxiosError(err)) {
+      // 登录状态过期   
+      if (err.response?.status === 401) {
+
+        authStore.user = null
+        await router.replace({
+          name: 'login', 
+          // 登录页读取 route.query.reason(参数显示在地址上)，看到这个值才显示「登录已失效，请重新登录」
+          query: {reason: 'session-expired'},
+        })
+        return
+      }
+
       const message = err.response?.data?.message
       if (typeof message === 'string' && message.trim() !== '') {
         quickNoteError.value = message
