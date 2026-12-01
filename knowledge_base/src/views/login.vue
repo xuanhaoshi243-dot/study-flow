@@ -60,7 +60,6 @@
         </div>
 
         <p v-if="error" id="errorTip" role="alert">{{ error }}</p>
-        <p v-if="success" id="successTip" role="status">{{ success }}</p>
         <button class="login-btn" type="submit" :disabled="loading">{{ loading ? '提交中...' : isRegister ? '注册' : '登录' }}</button>
       </form>
 
@@ -92,8 +91,7 @@ const confirmPassword = ref('')
 const error = ref('')
 //注册按钮放置重复提交
 const loading = ref(false)
-//注册成功后的提示
-const success = ref('')
+
 const Toast = useToastStore()
 
 // 只清理当前模式专有的内容；邮箱、密码保留在组件内存中。
@@ -101,13 +99,11 @@ watch(isRegister, () => {
   nickname.value = ''
   confirmPassword.value = ''
   error.value = ''
-  success.value = ''
 })
 
 async function handleSubmit() {
   if (loading.value) return
   error.value = ''
-  success.value = ''
 
   // 邮箱允许清理首尾空白；密码始终保留原值。
   const trimmedEmail = email.value.trim()
@@ -159,7 +155,6 @@ async function handleSubmit() {
       
       password.value = ''
       email.value = ''
-      success.value = '登录成功'
       // 后面的主页面
       await router.push('/app/notes')
     }
@@ -336,18 +331,6 @@ async function handleSubmit() {
   border-radius: 8px;
   background-color: #fdf4f4;
   color: #b54949;
-  font-size: 13px;
-  line-height: 1.6;
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-
-#successTip {
-  padding: 10px 12px;
-  border: 1px solid #dde1e7;
-  border-radius: 8px;
-  background-color: #e8eef7;
-  color: #526f9f;
   font-size: 13px;
   line-height: 1.6;
   text-align: left;

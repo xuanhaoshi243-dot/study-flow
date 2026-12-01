@@ -149,6 +149,7 @@ import axios from 'axios'
 import { RouterLink, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useQuickNoteDraftsStore } from '../stores/quickNoteDrafts'
+import { useToastStore } from '../stores/toast'
 
 
 // 一条笔记数据应该有哪些字段
@@ -173,6 +174,7 @@ interface NoteCard {
 
 const authStore = useAuthStore()
 const draftStore = useQuickNoteDraftsStore()
+const Toast = useToastStore()
 
 const quickNoteContent = computed({
   // v-model 读取该变量时走 get
@@ -259,6 +261,7 @@ async function submitQuickNotes() {
     if (quickNoteContent.value === submittedContent) 
       quickNoteContent.value = ''
 
+    Toast.show('笔记已保存', 'success')
     await fetchNotes()
   } catch(err) {
     if (axios.isAxiosError(err)) {
