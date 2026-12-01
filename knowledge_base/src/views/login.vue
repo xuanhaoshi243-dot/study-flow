@@ -76,6 +76,7 @@ import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import axios from 'axios'
 import { useAuthStore } from '../stores/auth'
+import { useToastStore } from '../stores/toast'
 
 const route = useRoute()
 const router = useRouter()
@@ -93,6 +94,7 @@ const error = ref('')
 const loading = ref(false)
 //注册成功后的提示
 const success = ref('')
+const Toast = useToastStore()
 
 // 只清理当前模式专有的内容；邮箱、密码保留在组件内存中。
 watch(isRegister, () => {
@@ -146,7 +148,7 @@ async function handleSubmit() {
       confirmPassword.value = ''
       email.value = ''
       await router.push('/login')
-      success.value = '注册成功'
+      Toast.show('注册成功, 请登录', 'success')
     } else {
       await axios.post('/api/auth/login', {
         email: trimmedEmail,

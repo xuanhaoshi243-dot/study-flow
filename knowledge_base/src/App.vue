@@ -1,27 +1,16 @@
 <script setup lang="ts">
 import { RouterLink, RouterView, useRouter } from 'vue-router'
 import {ref, onMounted} from 'vue'
-import { useAuthStore } from './stores/auth'
+import AppToast from './components/AppToast.vue'
 
-const authStore = useAuthStore()
 const isRestoring = ref(true)
 const restoreError = ref('')
 const router = useRouter()
 
 onMounted(async ()=>{
   try {
+    // 路径判断和跳转都由路由守卫接管了
     await router.isReady()
-    await authStore.restoreSession()
-
-    const {path} = router.currentRoute.value
-    const isProtectedPage = path === '/app' || path.startsWith('/app/')
-    // 登录状态里有没有当前用户的资料
-    if (authStore.user === null && isProtectedPage) {
-      await router.replace({name: 'login'})
-    }
-
-    console.log('恢复后的用户：', authStore.user)
-    
   } catch(err) {
     restoreError.value = '暂时无法确认登录状态，请刷新重试'
   } finally {
@@ -45,6 +34,7 @@ onMounted(async ()=>{
     </section>
   </main>
   <RouterView v-else/>
+  <AppToast></AppToast>
 </template>
 
 <style scoped>
