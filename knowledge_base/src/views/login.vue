@@ -101,6 +101,15 @@ watch(isRegister, () => {
   error.value = ''
 })
 
+// 登录失效后的消息弹窗
+watch(
+  () => route.name === 'login' && route.query.reason === 'session-expired',
+  (expired) => {
+    if (expired) Toast.show('登录已失效, 请重新登录', 'warning')
+  },
+  {immediate: true}
+)
+
 async function handleSubmit() {
   if (loading.value) return
   error.value = ''

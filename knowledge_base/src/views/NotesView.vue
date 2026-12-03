@@ -573,6 +573,14 @@ input:disabled {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+.note-card h2 a {
+  color: var(--sf-accent);
+}
+@media (hover: hover) {
+  .note-card h2 a:hover {
+    background-color: var(--sf-selected);
+  }
+}
 .note-excerpt {
   display: -webkit-box;
   overflow: hidden;

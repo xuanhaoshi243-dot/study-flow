@@ -207,6 +207,29 @@ app.post('/api/auth/login', async (req, res) => {
   }
 })
 
+app.post('/api/auth/logout', (req, res) => {
+  // 销毁服务端的 session,销毁之后调 callback，处理结果
+  req.session.destroy((error) => {
+    if (error) {
+      res.status(500).json({
+        message: '退出登录失败, 请稍后重试',
+      })
+      return
+    }
+
+    res.clearCookie('connect.sid', {
+      path: '/',
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: false,
+    })
+
+    res.status(200).json({
+      message: '退出登录成功',
+    })
+  })
+})
+
 app.get('/api/auth/me', async (req, res) => {
   try {
     const userId = req.session.userId

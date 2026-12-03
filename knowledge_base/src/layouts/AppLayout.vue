@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { RouterLink, RouterView, useRoute } from 'vue-router'
+import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import axios from 'axios'
+import { useToastStore } from '../stores/toast'
 
 const authStore = useAuthStore()
 const route = useRoute()
@@ -14,7 +16,9 @@ const isDark = computed(() => theme.value === 'dark')
 const username = computed(() => authStore.user?.username ?? '')
 const currentHour = ref(new Date().getHours())
 let greetingTimer: number | undefined
-
+const router = useRouter()
+const Toast = useToastStore()
+const isLoggingout = ref(false)
 
 const greeting = computed(() => {
   const hour = currentHour.value
@@ -59,6 +63,32 @@ function handleOutsidePointer(event: PointerEvent) {
   }
 }
 
+async function handleLogout() {
+  try {
+    isLoggingout.value = true
+    await axios.post('/api/auth/logout')
+
+    authStore.user = null
+    await router.replace({
+      name: 'login'
+    })
+
+    Toast.show('退出登录成功', 'success')
+  } catch (err) {
+    if (axios.isAxiosError(err)){
+      const message = err.response?.data?.message
+      if (typeof message === 'string')
+        Toast.show(message, 'error')
+      else 
+        Toast.show('退出登录失败, 请检查网络', 'error')
+    }
+    else
+      Toast.show('退出登录失败, 请稍后重试', 'error')
+  } finally {
+    isLoggingout.value = false
+  }
+}
+
 watch(
   () => route.fullPath,
   () => {
@@ -86,7 +116,7 @@ onUnmounted(() => {
         <div class="app-brand">知序</div>
         <div class="user-profile">
           <span class="username" :title="headerGreeting">{{ headerGreeting }}</span>
-          <button class="logout-button" type="button" disabled aria-label="登出（功能待实现）">
+          <button class="logout-button" type="button" :disabled="isLoggingout" aria-label="登出" @click="handleLogout">
             登出
           </button>
         </div>
@@ -259,7 +289,7 @@ onUnmounted(() => {
   font: inherit;
   font-size: 14px;
   font-weight: 500;
-  cursor: not-allowed;
+  cursor: pointer;
 }
 
 .app-content {
