@@ -12,9 +12,14 @@
           </svg>
           导出
         </button>
-        <button class="notes-button notes-button-primary" type="button" disabled>
+        <button
+          class="notes-button notes-button-primary"
+          type="button"
+          :disabled="creatingNote"
+          @click="createEmptyNote"
+        >
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-          新建笔记
+          {{ creatingNote ? '创建中…' : '新建笔记' }}
         </button>
       </div>
     </header>
@@ -75,7 +80,7 @@
           <path d="m16 16 4.5 4.5" />
         </svg>
         <span class="visually-hidden">搜索笔记</span>
-        <input type="search" placeholder="搜索笔记标题或内容…" disabled />
+        <input type="search" placeholder="搜索笔记内容…" disabled />
       </label>
     </div>
 
@@ -112,14 +117,14 @@
               </svg>
             </button>
           </div>
-          <h2>
-            <RouterLink :to="`/app/notes/${note.id}`">
-              {{ note.title }}
-            </RouterLink>
-          </h2>
-          <p class="note-excerpt">
-            {{ note.excerpt }}
-          </p>
+          <RouterLink
+            class="note-card-link"
+            :to="{ name: 'notes/:id', params: { id: note.id } }"
+            :aria-label="`查看笔记 ${note.heading || note.excerpt}`"
+          >
+            <h2 v-if="note.heading">{{ note.heading }}</h2>
+            <p v-if="note.excerpt" class="note-excerpt">{{ note.excerpt }}</p>
+          </RouterLink>
           <footer class="note-card-footer">
             <span class="note-folder-name">{{ note.folderName }}</span>
             <time :datetime="note.updatedAt">{{ formatDate(note.updatedAt) }}</time>
@@ -135,8 +140,13 @@
         </span>
         <h2>还没有笔记</h2>
         <p>创建第一篇笔记，开始记录你的学习。</p>
-        <button class="notes-button notes-button-primary" type="button" disabled>
-          新建第一篇笔记
+        <button
+          class="notes-button notes-button-primary"
+          type="button"
+          :disabled="creatingNote"
+          @click="createEmptyNote"
+        >
+          {{ creatingNote ? '创建中…' : '新建第一篇笔记' }}
         </button>
       </section>
     </template>
@@ -146,6 +156,7 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
 import axios from 'axios'
+import MarkdownIt from 'markdown-it'
 import { RouterLink, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useQuickNoteDraftsStore } from '../stores/quickNoteDrafts'
@@ -156,22 +167,15 @@ import { useToastStore } from '../stores/toast'
 // 可以给请求结果用上这个类型
 interface ApiNote {
   id: number
-  title: string
   content: string
   folder_id: number | null
-  is_favorite: number
+  is_favorite: number | boolean
   updated_at: string
 }
 
-interface NoteCard {
-  id: number,
-  isFavorite: boolean,
-  title: string,
-  excerpt: string,
-  folderName: string,
-  updatedAt: string,
-}
+type NoteCard = ReturnType<typeof toNoteCard>
 
+const previewParser = new MarkdownIt({ html: false })
 const authStore = useAuthStore()
 const draftStore = useQuickNoteDraftsStore()
 const Toast = useToastStore()
@@ -195,6 +199,7 @@ const quickNoteContent = computed({
 })
 const quickNoteError = ref('')
 const quickNoteSaving = ref(false)
+const creatingNote = ref(false)
 const notesLoading = ref(true)
 const notesError = ref('')
 const notes = ref<NoteCard[]>([])
@@ -217,18 +222,7 @@ async function fetchNotes() {
   notesError.value = ''
   try {
     const res = await axios.get<{ notes: ApiNote[] }>('/api/notes')
-    console.log(res.data.notes)
-    const noteCards = res.data.notes.map((note) => ({
-      id: note.id,
-      title: note.title,
-      excerpt:
-        note.content.length > 100 ? `${note.content.slice(0, 100).trimEnd()}…` : note.content,
-      folderName: note.folder_id === null ? '根目录' : '文件夹',
-      isFavorite: note.is_favorite === 1,
-      updatedAt: note.updated_at,
-    }))
-    notes.value = noteCards
-    console.log(noteCards)
+    notes.value = res.data.notes.map(toNoteCard)
   } catch (err) {
     notesError.value = '获取笔记失败，请稍后重试'
     console.error('获取笔记失败', err)
@@ -237,25 +231,65 @@ async function fetchNotes() {
   }
 }
 
+function toNoteCard(note: ApiNote) {
+  const tokens = previewParser.parse(note.content, {})
+  const textBlocks = tokens.map((token) => {
+    if (token.type === 'fence' || token.type === 'code_block') return token.content.trim()
+    return token.children?.map((part) => {
+      if (part.type === 'softbreak' || part.type === 'hardbreak') return ' '
+      return part.content
+    }).join('').trim() ?? ''
+  })
+
+  // 只把开头的 Markdown 标题放在首行，避免在摘录里重复显示。
+  const heading = tokens[0]?.type === 'heading_open' ? textBlocks[1] ?? '' : ''
+  const bodyBlocks = heading ? textBlocks.slice(2) : textBlocks
+  const fallback = note.content.trim() ? '笔记内容' : '空白笔记'
+  const excerpt = bodyBlocks.filter(Boolean).join(' ') || (heading ? '' : fallback)
+  const characters = Array.from(excerpt)
+
+  return {
+    id: note.id,
+    heading,
+    excerpt: characters.length > 100 ? `${characters.slice(0, 100).join('').trimEnd()}…` : excerpt,
+    folderName: note.folder_id === null ? '根目录' : '文件夹',
+    isFavorite: note.is_favorite === 1 || note.is_favorite === true,
+    updatedAt: note.updated_at,
+  }
+}
+
+async function createEmptyNote() {
+  if (creatingNote.value) return
+
+  creatingNote.value = true
+  try {
+    const { data } = await axios.post<{ id: number }>('/api/notes', { content: '' })
+    if (router.currentRoute.value.name !== 'notes') return
+    await router.push({ name: 'note-edit', params: { id: data.id } })
+  } catch (err) {
+    if (axios.isAxiosError(err) && err.response?.status === 401) {
+      authStore.user = null
+      await router.replace({ name: 'login', query: { reason: 'session-expired' } })
+      return
+    }
+
+    const message = axios.isAxiosError(err) ? err.response?.data?.message : undefined
+    Toast.show(typeof message === 'string' ? message : '新建笔记失败', 'error')
+  } finally {
+    creatingNote.value = false
+  }
+}
+
 async function submitQuickNotes() {
   if (quickNoteSaving.value === true) return
-  // 取第一行作为标题（200 上限）
   const submittedContent = quickNoteContent.value
-  const text = submittedContent.trim()
-  if (text === '') return quickNoteContent.value = ''
-  // 用换行分隔，生成一个 lines 数组
-  const lines = text.split('\n')
-  // 全文第一行即第 0 个元素
-  const firstLine = lines[0] ?? ''
-  const title = firstLine.trim().slice(0, 200)
-  const content = lines.slice(1).join('\n')
+  if (!submittedContent.trim()) return
   
   quickNoteError.value = ''
   quickNoteSaving.value = true
   try {
       await axios.post('/api/notes',{
-      title,
-      content,
+      content: submittedContent,
     })
     
     if (quickNoteContent.value === submittedContent) 
@@ -519,8 +553,9 @@ input:disabled {
   gap: 16px;
 }
 .note-card {
+  position: relative;
   display: grid;
-  grid-template-rows: 32px 45px minmax(0, 1fr) auto;
+  grid-template-rows: 32px minmax(0, 1fr) auto;
   gap: 10px;
   min-width: 0;
   height: 236px;
@@ -545,6 +580,8 @@ input:disabled {
   color: var(--sf-accent);
 }
 .note-favorite {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -556,13 +593,35 @@ input:disabled {
   background: transparent;
   color: var(--sf-text-secondary);
 }
+.note-favorite:disabled {
+  pointer-events: none;
+}
 .note-favorite.is-favorite {
   color: var(--sf-accent);
 }
 .note-favorite.is-favorite svg {
   fill: var(--sf-selected);
 }
-.note-card h2 {
+.note-card-link {
+  min-height: 0;
+  padding: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--sf-text);
+  text-decoration: none;
+}
+.note-card-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  cursor: pointer;
+}
+.note-card-link:focus-visible::after {
+  outline: 2px solid var(--sf-accent);
+  outline-offset: 3px;
+}
+.note-card-link h2 {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
@@ -572,13 +631,11 @@ input:disabled {
   line-height: 1.5;
   font-weight: 600;
   overflow-wrap: anywhere;
-}
-.note-card h2 a {
-  color: var(--sf-accent);
+  margin: 0 0 6px;
 }
 @media (hover: hover) {
-  .note-card h2 a:hover {
-    background-color: var(--sf-selected);
+  .note-card:has(.note-card-link:hover) {
+    border-color: var(--sf-accent);
   }
 }
 .note-excerpt {
@@ -589,7 +646,7 @@ input:disabled {
   min-height: 0;
   align-self: start;
   color: var(--sf-text-secondary);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.7;
   overflow-wrap: anywhere;
 }

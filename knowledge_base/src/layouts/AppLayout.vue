@@ -13,6 +13,7 @@ const floatingMenu = ref<HTMLElement | null>(null)
 const menuButton = ref<HTMLButtonElement | null>(null)
 
 const isDark = computed(() => theme.value === 'dark')
+const showAppHeader = computed(() => route.meta.hideAppHeader !== true)
 const username = computed(() => authStore.user?.username ?? '')
 const currentHour = ref(new Date().getHours())
 let greetingTimer: number | undefined
@@ -111,8 +112,8 @@ onUnmounted(() => {
 
 <template>
   <div class="app-layout" :data-theme="theme" @keydown.esc="closeMenuWithFocus">
-    <div class="app-shell">
-      <header class="app-header">
+    <div class="app-shell" :class="{ 'app-shell-without-header': !showAppHeader }">
+      <header v-if="showAppHeader" class="app-header">
         <div class="app-brand">知序</div>
         <div class="user-profile">
           <span class="username" :title="headerGreeting">{{ headerGreeting }}</span>
@@ -236,6 +237,7 @@ onUnmounted(() => {
 }
 
 .app-shell {
+  --app-shell-vertical-space: 96px;
   display: grid;
   /* 两边等宽：主内容相对整个窗口居中，右边留给独立菜单。 */
   grid-template-columns:
@@ -244,6 +246,10 @@ onUnmounted(() => {
   width: 100%;
   margin: 0 auto;
   padding: 20px 16px 24px;
+}
+
+.app-shell-without-header {
+  --app-shell-vertical-space: 44px;
 }
 
 .app-header {
@@ -295,8 +301,8 @@ onUnmounted(() => {
 .app-content {
   grid-column: 2;
   min-width: 0;
-  min-height: calc(100vh - 96px);
-  min-height: calc(100svh - 96px);
+  min-height: calc(100vh - var(--app-shell-vertical-space));
+  min-height: calc(100svh - var(--app-shell-vertical-space));
   padding: clamp(24px, 3vw, 32px);
   border: 1px solid var(--sf-border);
   border-radius: 24px;
@@ -321,8 +327,8 @@ onUnmounted(() => {
   align-self: start;
   position: sticky;
   top: 24px;
-  height: calc(100vh - 96px);
-  height: calc(100svh - 96px);
+  height: calc(100vh - var(--app-shell-vertical-space));
+  height: calc(100svh - var(--app-shell-vertical-space));
   min-height: 200px;
 }
 

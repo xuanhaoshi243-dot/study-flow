@@ -1,6 +1,6 @@
 import * as argon2 from 'argon2'
 import { pool } from './db.js'
-import type { RowDataPacket } from 'mysql2'
+import type { ResultSetHeader, RowDataPacket } from 'mysql2'
 import express from "express";
 import 'dotenv/config'
 import session from 'express-session'
@@ -20,8 +20,21 @@ interface CurrentUserRow extends RowDataPacket {
 // MySQL 查询结果中，一条笔记记录在 TypeScript 里长什么样。
 interface NoteDetailRow extends RowDataPacket {
   id: number
-  title: string
+  title: string | null
   content: string
+}
+
+interface NoteListRow extends NoteDetailRow {
+  folder_id: number | null
+  is_favorite: number
+  updated_at: Date
+}
+
+function toNoteDocument<Row extends NoteDetailRow>({ title, content, ...fields }: Row) {
+  return {
+    ...fields,
+    content: title && content ? `${title}\n${content}` : title || content,
+  }
 }
 
 const sessionSecret = process.env.SESSION_SECRET
@@ -261,6 +274,7 @@ app.get('/api/auth/me', async (req, res) => {
   }
 })
 
+// 通过用户 id 读取全部笔记
 app.get('/api/notes', async (req, res) => {
   const userId = req.session.userId
   if (!userId) {
@@ -271,7 +285,7 @@ app.get('/api/notes', async (req, res) => {
   }
 
   try {
-    const [notes] = await pool.execute(
+    const [notes] = await pool.execute<NoteListRow[]>(
       `SELECT id, title, content, folder_id, is_favorite, updated_at
       FROM notes
       WHERE user_id = ?
@@ -279,7 +293,7 @@ app.get('/api/notes', async (req, res) => {
       [userId]
     )
     res.status(200).json({
-      notes,
+      notes: notes.map(toNoteDocument),
     })
   } catch (err) {
     res.status(500).json({
@@ -289,6 +303,7 @@ app.get('/api/notes', async (req, res) => {
 })
 
 //新建笔记
+// 增
 app.post('/api/notes', async (req, res) => {
   const userId = req.session.userId
   if (!userId) {
@@ -299,25 +314,19 @@ app.post('/api/notes', async (req, res) => {
   }
 
   const { title, content } = req.body ?? {}
-  if (typeof title !== 'string' || typeof content !== 'string') {
+  if (title !== undefined || typeof content !== 'string') {
     res.status(400).json({
-      message: '标题和正文都应为字符串',
-    })
-    return
-  }
-  const trimmedTitle = title.trim()
-  if (trimmedTitle.length === 0 || trimmedTitle.length > 200) {
-    res.status(400).json({
-      message: '标题需要为1～200个字符',
+      message: '请提交 Markdown 正文字符串',
     })
     return
   }
   try {
-    await pool.execute(
-      'insert into notes (user_id, title, content) values (?, ?, ?)',
-      [userId, trimmedTitle, content]
+    const [result] = await pool.execute<ResultSetHeader>(
+      'INSERT INTO notes (user_id, content) VALUES (?, ?)',
+      [userId, content]
     )
     res.status(201).json({
+      id: result.insertId,
       message: '笔记创建成功',
     })
   } catch (err) {
@@ -328,6 +337,7 @@ app.post('/api/notes', async (req, res) => {
 })
 
 // 通过 id 读取笔记
+// 查
 app.get('/api/notes/:id', async (req, res) => {
   const userId = req.session.userId
   if (!userId) return res.status(401).json({
@@ -359,11 +369,11 @@ WHERE id = ? AND user_id = ?`,
       [noteId, userId]
     )
 
-    // 空数组[]在 if 里也是真值，所以要用长度检查
-    if (rows.length > 0) {
+    const note = rows[0]
+    if (note) {
       res.status(200).json({
         message: '笔记查询成功',
-        note: rows[0],
+        note: toNoteDocument(note),
       })
     } else {
       res.status(404).json({
@@ -373,6 +383,61 @@ WHERE id = ? AND user_id = ?`,
   } catch (err) {
     res.status(500).json({
       message: '获取笔记详情失败，请稍后重试',
+    })
+  }
+})
+
+// 改
+app.patch('/api/notes/:id', async (req, res) => {
+  const userId = req.session.userId
+
+  if (!userId) return res.status(401).json({
+    message: '尚未登录'
+  })
+
+  if (!/^[1-9][0-9]*$/.test(req.params.id)) {
+    res.status(400).json({ message: '笔记编号必须是正整数' })
+    return
+  }
+
+  const noteId = Number(req.params.id)
+
+  if (noteId > 2147483647) {
+    res.status(400).json({
+      message: '笔记编号超过上限',
+    })
+    return
+  }
+
+  const { title, content } = req.body ?? {}
+
+  if (title !== undefined || typeof content !== 'string') {
+    res.status(400).json({
+      message: '请提交 Markdown 正文字符串',
+    })
+    return
+  }
+
+  try {
+    // 同时写入完整正文并清除旧标题，让后续读取直接使用正文。
+    const [result] = await pool.execute<ResultSetHeader>(
+      'UPDATE notes SET content = ?, title = NULL WHERE id = ? AND user_id = ?',
+      [content, noteId, userId],
+    )
+
+    if (result.affectedRows === 0) {
+      res.status(404).json({
+        message: '笔记不存在',
+      })
+      return
+    }
+
+    res.status(200).json({
+      message: '笔记已保存',
+    })
+  } catch (err) {
+    res.status(500).json({
+      message: '笔记保存失败，请重试'
     })
   }
 })

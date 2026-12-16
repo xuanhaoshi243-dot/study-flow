@@ -11,8 +11,9 @@ CREATE TABLE notes (
   -- NULL 表示根目录；文件夹阶段再补关联约束。
   folder_id INT DEFAULT NULL,
 
-  title VARCHAR(200) NOT NULL,
-  -- 正文可保存空字符串，支持先创建空笔记再编辑。
+  -- 旧记录首次保存前保留独立标题。新记录只使用正文。
+  title VARCHAR(200) DEFAULT NULL,
+  -- 保存整篇 Markdown，可以为空字符串。
   content MEDIUMTEXT NOT NULL,
 
   -- 为后续版本检查预留；有字段不代表已实现冲突处理。

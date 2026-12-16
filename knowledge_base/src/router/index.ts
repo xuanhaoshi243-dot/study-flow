@@ -4,6 +4,7 @@ import NotesView from '@/views/NotesView.vue'
 import AppLayout from '@/layouts/AppLayout.vue'
 import NotesDetailView from '@/views/NotesDetailView.vue'
 import { useAuthStore } from '@/stores/auth.ts'
+import NotesEditView from '@/views/NotesEditView.vue'
 
 
 const router = createRouter({
@@ -40,8 +41,15 @@ const router = createRouter({
         {
           path: 'notes/:id',
           name: 'notes/:id',
-          component: NotesDetailView
-        }
+          component: NotesDetailView,
+          meta: { hideAppHeader: true },
+        },
+        {
+          path: 'notes/:id/edit',
+          name: 'note-edit',
+          component: NotesEditView,
+          meta: { hideAppHeader: true },
+        },
       ]
     },
   ],

@@ -1,74 +1,62 @@
 <template>
-  <p v-if="detailLoading">正在加载笔记...</p>
-  <div v-else-if="detailError">
-    {{ detailError }}
-    <button type="button" @click="retryCount++">重试</button>
-  </div>
-  
-  <div v-else>
-    <h1>{{ detailedTitle }}</h1>
-    <p>{{ detailedContent }}</p>
-  </div>
+  <section class="note-document" aria-label="笔记详情">
+    <header class="note-document-toolbar">
+      <div class="note-document-heading">
+        <RouterLink class="note-document-button" :to="{ name: 'notes' }">
+          <ArrowLeft class="note-document-icon" aria-hidden="true" />
+          返回
+        </RouterLink>
+        <h1 class="note-document-title">查看笔记</h1>
+      </div>
+      <RouterLink
+        v-if="detailedContent !== null"
+        class="note-document-button note-document-button-primary"
+        :to="{ name: 'note-edit', params: { id: route.params.id } }"
+      >
+        <Edit class="note-document-icon" aria-hidden="true" />
+        编辑
+      </RouterLink>
+    </header>
+
+    <p v-if="loading" class="note-document-state" role="status">正在加载笔记…</p>
+    <div v-else-if="error" class="note-document-state">
+      <p role="alert">{{ error }}</p>
+      <button class="note-document-button" type="button" @click="retry">重试</button>
+    </div>
+    <article v-else-if="detailedContent !== null" class="note-document-paper">
+      <NoteMarkdownEditor
+        v-if="detailedContent.trim()"
+        :model-value="detailedContent"
+        :read-only="true"
+      />
+      <p v-else class="note-detail-empty">空白笔记</p>
+    </article>
+  </section>
 </template>
 
 <script setup lang="ts">
-  import { useRoute } from 'vue-router';
-  import { ref, watch } from 'vue';
-  import axios from 'axios';
+import { ArrowLeft, Edit } from '@element-plus/icons-vue'
+import { useRoute } from 'vue-router'
+import { useNoteDetail } from '../composables/useNoteDetail'
+import NoteMarkdownEditor from '@/components/NoteMarkdownEditor.vue'
 
-  const route = useRoute()
-  const detailedTitle = ref('')
-  const detailedContent = ref('')
-  const detailLoading = ref(false)
-  const detailError = ref('')
-  const retryCount = ref(0)
-
-  // 处理竞态问题
-  let latestReqId = 0
-
-
-  watch(
-    // 盯网址里的笔记编号
-    [() =>  route.params.id, retryCount],
-    
-    // 编号变了干什么？（调用函数）
-    ([id], _oldId, onCleanUp) => {
-      if (typeof id !== 'string') return
-
-      const controller = new AbortController()
-
-      // 接收一个以后再执行的函数，登记一个清理动作，下次回调执行前执行
-      onCleanUp(() => controller.abort())
-
-      // 清理动作执行的前提是这里把signal传到了对应的 axios 请求里
-      return GetDetailedNote(id, controller.signal)
-    },
-    { immediate: true },
-  )
-
-  async function GetDetailedNote(id: string, signal: AbortSignal) {
-    const reqId = ++latestReqId
-    detailLoading.value = true
-    detailError.value = ''
-
-    try {
-      const res = await axios.get(`/api/notes/${id}`, {signal})
-      
-      if (reqId !== latestReqId) return
-
-      detailedContent.value = res.data.note.content
-      detailedTitle.value = res.data.note.title
-    } catch(err) {
-      // 若主动取消（controller.abort()）就不显示错误，直接返回
-      if (axios.isCancel(err)) return
-      if (reqId === latestReqId) detailError.value = '获取笔记详情失败，请稍后重试'
-    } finally {
-      if (reqId === latestReqId)
-        detailLoading.value = false
-    }
-  }
+const route = useRoute()
+const { content: detailedContent, loading, error, retry } = useNoteDetail(() => route.params.id)
 </script>
 
-<style scoped>
+<style scoped src="../assets/note-document.css"></style>
 
+<style scoped>
+.note-detail-content,
+.note-detail-empty {
+  margin: 0;
+  padding: var(--note-document-padding);
+  line-height: 1.75;
+}
+
+.note-document .note-detail-content {
+  color: var(--sf-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 </style>
